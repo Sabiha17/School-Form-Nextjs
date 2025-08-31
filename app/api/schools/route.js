@@ -1,0 +1,57 @@
+import { db } from "@/lib/db";
+import { NextResponse } from "next/server";
+import fs from "fs";
+import path from "path";
+
+export async function POST(req) {
+  try {
+    const formData = await req.formData();
+    const name = formData.get("name");
+    const address = formData.get("address");
+    const city = formData.get("city");
+    const state = formData.get("state");
+    const contact = formData.get("contact");
+    const email_id = formData.get("email_id");
+    const image = formData.get("image"); // uploaded file object
+
+    // ⛔ Validation: make sure required fields exist
+    if (!name || !address || !city || !state || !contact || !email_id || !image) {
+      return NextResponse.json({ success: false, error: "All fields are required" }, { status: 400 });
+    }
+
+    // ✅ Save image to /public/schoolImages
+    const bytes = await image.arrayBuffer();
+    const buffer = Buffer.from(bytes);
+    const fileName = Date.now() + "-" + image.name;
+    const uploadDir = path.join(process.cwd(), "public", "schoolImages");
+
+    // create folder if it doesn’t exist
+    if (!fs.existsSync(uploadDir)) {
+      fs.mkdirSync(uploadDir, { recursive: true });
+    }
+
+    const filePath = path.join(uploadDir, fileName);
+    fs.writeFileSync(filePath, buffer);
+
+    // ✅ Insert into database
+    await db.query(
+      "INSERT INTO schools (name, address, city, state, contact, image, email_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [name, address, city, state, contact, fileName, email_id]
+    );
+
+    return NextResponse.json({ success: true, message: "School added successfully!" });
+  } catch (err) {
+    console.error("Error inserting school:", err);
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  }
+}
+
+export async function GET() {
+  try {
+    const [rows] = await db.query("SELECT * FROM schools ORDER BY id DESC");
+    return NextResponse.json(rows);
+  } catch (err) {
+    console.error("Error fetching schools:", err);
+    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+  }
+}
